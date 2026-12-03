@@ -2,7 +2,7 @@
 // Copies game/ and screenshots/ into the output directory and writes dossier.json.
 // If vendor/makefun-game.ts (the kit library, copied unchanged) is present, its
 // buildDossier is used; otherwise a compatible dossier is written directly.
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,10 +28,21 @@ for (const s of shots) {
   }
 }
 
-rmSync(out, { recursive: true, force: true });
+// /output is a mount point in the grader: clear its contents, never remove it.
 mkdirSync(out, { recursive: true });
+for (const name of readdirSync(out)) rmSync(join(out, name), { recursive: true, force: true });
 cpSync(join(root, "game"), join(out, "game"), { recursive: true });
 cpSync(join(root, "screenshots"), join(out, "screenshots"), { recursive: true });
+function makeReadable(dir: string): void {
+  chmodSync(dir, 0o755);
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) makeReadable(full);
+    else chmodSync(full, 0o644);
+  }
+}
+makeReadable(join(out, "game"));
+makeReadable(join(out, "screenshots"));
 
 function listFiles(dir: string, base = dir): { path: string; bytes: number }[] {
   const rows: { path: string; bytes: number }[] = [];
@@ -68,4 +79,5 @@ if (existsSync(vendorPath)) {
   };
   writeFileSync(join(out, "dossier.json"), JSON.stringify(dossier, null, 2) + "\n");
 }
+chmodSync(join(out, "dossier.json"), 0o644);
 console.log(`handed in game/ + ${shots.length} screenshots + dossier.json to ${out}`);
